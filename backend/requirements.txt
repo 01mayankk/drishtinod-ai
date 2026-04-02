@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+opencv-python
+mediapipe
+torch
+numpy
+pandas
+python-multipart
+scikit-learn
