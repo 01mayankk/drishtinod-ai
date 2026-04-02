@@ -16,12 +16,18 @@ LANDMARK_INDICES = [1, 152, 33, 263, 61, 291]
 
 class FaceFeatureExtractor:
     def __init__(self):
-        self.mp_face_mesh = mp.solutions.face_mesh
-        self.face_mesh = self.mp_face_mesh.FaceMesh(
-            min_detection_confidence=0.5, 
-            min_tracking_confidence=0.5,
-            max_num_faces=1
-        )
+        import os
+        model_path = os.path.join(os.path.dirname(__file__), 'face_landmarker.task')
+        BaseOptions = mp.tasks.BaseOptions
+        FaceLandmarker = mp.tasks.vision.FaceLandmarker
+        FaceLandmarkerOptions = mp.tasks.vision.FaceLandmarkerOptions
+        VisionRunningMode = mp.tasks.vision.RunningMode
+
+        options = FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=model_path),
+            running_mode=VisionRunningMode.IMAGE,
+            num_faces=1)
+        self.detector = FaceLandmarker.create_from_options(options)
         
     def extract_features(self, image: np.ndarray):
         """
@@ -29,17 +35,18 @@ class FaceFeatureExtractor:
         Returns: tuple (pitch, yaw, roll) or None if no face detected.
         """
         image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        results = self.face_mesh.process(image_rgb)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
+        detection_result = self.detector.detect(mp_image)
         
-        if not results.multi_face_landmarks:
+        if not detection_result.face_landmarks:
             return None
             
-        face_landmarks = results.multi_face_landmarks[0]
+        face_landmarks = detection_result.face_landmarks[0]
         h, w, c = image.shape
         
         image_points = np.zeros((6, 2), dtype=np.float64)
         for i, idx in enumerate(LANDMARK_INDICES):
-            landmark = face_landmarks.landmark[idx]
+            landmark = face_landmarks[idx]
             image_points[i] = [landmark.x * w, landmark.y * h]
             
         focal_length = w
@@ -58,7 +65,7 @@ class FaceFeatureExtractor:
         if not success:
             return None
             
-        rotation_matrix, _ = cv2.Rodrigues(rotation_vector)[0]
+        rotation_matrix, _ = cv2.Rodrigues(rotation_vector)
         proj_matrix = np.hstack((rotation_matrix, translation_vector))
         euler_angles = cv2.decomposeProjectionMatrix(proj_matrix)[6]
         
